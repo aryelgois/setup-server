@@ -446,6 +446,8 @@ EOF
                 "$ngxblocker/$f" \
                 "$nginx_dir/$f"
 
+            sed -i "\$a\\" "$nginx_dir/$f"
+
             git -C "$nginx_dir" add "$f"
         done
 
