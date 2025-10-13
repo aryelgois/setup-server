@@ -39,6 +39,19 @@ assert_is_root_user () { #{{{
     [ "$(id -u)" -eq 0 ] || log_fatal 1 'Please run this script as root!'
 } #}}}
 
+git_clone_or_pull () { #{{{
+    local dir url
+
+    dir=$1
+    url=$2
+
+    if [ -d "$dir" ]; then
+        git -C "$dir" pull
+    else
+        git clone "$url" "$dir"
+    fi
+} #}}}
+
 systemctl_enable_and_start () { #{{{
     [ "$(systemctl is-enabled "$1")" = enabled ] || systemctl enable "$1"
     [ "$(systemctl is-active "$1")" = active ] || systemctl start "$1"
@@ -48,8 +61,24 @@ psql_query () { #{{{
     su - postgres -c "psql -Aqt -v ON_ERROR_STOP=1 -c \"$1\""
 } #}}}
 
+psql_query_db () { #{{{
+    su - postgres -c "psql -Aqt -v ON_ERROR_STOP=1 -d '$1' -c \"$2\""
+} #}}}
+
 test_pg_database_exists () { #{{{
     test t = "$(psql_query "SELECT EXISTS(SELECT 1 FROM pg_database WHERE datname = '$1')")"
+} #}}}
+
+pgxs_get_source_version () { #{{{
+    sed -En "s/^default_version *= *'(.+)'/\1/p"
+} #}}}
+
+pgxs_get_available_version () { #{{{
+    psql_query "SELECT default_version FROM pg_available_extensions WHERE name = '$1'"
+} #}}}
+
+pgxs_get_installed_version () { #{{{
+    psql_query_db "$1" "SELECT extversion FROM pg_extension WHERE extname = '$2'"
 } #}}}
 
 #endregion Helpers }}}
@@ -148,6 +177,49 @@ cmd__pg_database () { #{{{
     fi
 } #}}}
 
+cmd__pg_extension () { #{{{
+    local database ext_dir ext_name ext_url latest_version
+
+    database=$1
+    ext_dir=$2
+    ext_name=$(basename "$2")
+    ext_url=$3
+
+    log_h1 "Install extension '$ext_name'"
+
+    #region {{{
+    log_h2 'Installing system Packages...'
+
+    pacman -S --noconfirm --needed \
+        clang llvm
+    #endregion }}}
+
+    #region {{{
+    log_h2 "Installing extension..."
+
+    git_clone_or_pull "$ext_dir" "$ext_url"
+
+    latest_version=$(pgxs_get_source_version < "$ext_dir/$ext_name.control")
+
+    if [ "$latest_version" == "$(pgxs_get_available_version "$ext_name")" ]; then
+        log 'Latest version already installed.'
+    else
+        (
+            cd "$ext_dir"
+            make clean
+            make
+            make install
+        )
+    fi
+
+    if [ "$latest_version" == "$(pgxs_get_installed_version "$database" "$ext_name")" ]; then
+        log 'Database already has extension.'
+    else
+        psql_query_db "$database" "CREATE EXTENSION $ext_name"
+    fi
+    #endregion }}}
+} #}}}
+
 #endregion Commands }}}
 
 assert_is_root_user
@@ -171,13 +243,16 @@ Commands:
     ${C_BOLD}postgresql${C_RESET}
 
     ${C_BOLD}pg_database${C_RESET} ${C_UNDER}database${C_RESET}
+
+    ${C_BOLD}pg_extension${C_RESET} ${C_UNDER}database${C_RESET} ${C_UNDER}ext_dir${C_RESET} ${C_UNDER}ext_url${C_RESET}
 EOF
         #endregion }}}
         ;;
     base_system| \
     system_user| \
     postgresql| \
-    pg_database)
+    pg_database| \
+    pg_extension)
         "cmd__$cmd" "$@"
         ;;
     '')
