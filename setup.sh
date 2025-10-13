@@ -52,6 +52,19 @@ git_clone_or_pull () { #{{{
     fi
 } #}}}
 
+git_commit_on_change () { #{{{
+    local dir msg
+
+    dir=$1
+    msg=$2
+
+    if [ -n "$(git -C "$dir" status --untracked-files=no --porcelain)" ]; then
+        git -C "$dir" commit -m "$msg"
+    else
+        log 'Nothing to commit.'
+    fi
+} #}}}
+
 systemctl_enable_and_start () { #{{{
     [ "$(systemctl is-enabled "$1")" = enabled ] || systemctl enable "$1"
     [ "$(systemctl is-active "$1")" = active ] || systemctl start "$1"
@@ -289,6 +302,90 @@ It is hidden by the display color, between the quotes.
     #endregion }}}
 } #}}}
 
+cmd__nginx () { #{{{
+    log_h1 'Setup NGINX'
+
+    #region {{{
+    log_h2 'Installing NGINX...'
+
+    pacman -S --noconfirm --needed \
+        nginx \
+        certbot
+    #endregion }}}
+
+    #region {{{
+    log_h2 'Configuring NGINX...'
+
+    local nginx_dir source_dir
+
+    source_dir=rootfs/etc/nginx
+    nginx_dir=/etc/nginx
+
+    if [ -d "$nginx_dir/.git" ]; then
+        log 'Found history repository.'
+    else
+        git -C "$nginx_dir" init --initial-branch main
+        git -C "$nginx_dir" add .
+        git_commit_on_change "$nginx_dir" 'Initial config'
+    fi
+
+    if [ -e "$nginx_dir/.gitignore" ]; then
+        log 'Found some files, skipping this step.'
+    else
+        #region {{{
+        cat <<EOF > "$nginx_dir/.gitignore"
+/sites-enabled/*
+!/sites-enabled/default.conf
+EOF
+        #endregion }}}
+
+        install -m 644 \
+            "$source_dir/nginx.conf" \
+            "$nginx_dir/"
+
+        install -d "$nginx_dir/nginxconfig.io"
+
+        install -m 644 \
+            "$source_dir/nginxconfig.io/general.conf" \
+            "$source_dir/nginxconfig.io/letsencrypt.conf" \
+            "$source_dir/nginxconfig.io/proxy.conf" \
+            "$source_dir/nginxconfig.io/security.conf" \
+            "$nginx_dir/nginxconfig.io/"
+
+        install -d \
+            "$nginx_dir/sites-available" \
+            "$nginx_dir/sites-enabled"
+
+        #region {{{
+        cat <<EOF > "$nginx_dir/sites-enabled/default.conf"
+server {
+    listen 80 default_server;
+    listen [::]:80;
+    return 444;
+}
+EOF
+        #endregion }}}
+
+        git -C "$nginx_dir" add \
+            .gitignore \
+            nginx.conf \
+            nginxconfig.io/general.conf \
+            nginxconfig.io/letsencrypt.conf \
+            nginxconfig.io/proxy.conf \
+            nginxconfig.io/security.conf \
+            sites-enabled/default.conf
+
+        git_commit_on_change "$nginx_dir" "feat: configure NGINX"
+    fi
+    #endregion }}}
+
+    #region {{{
+    log_h2 'Starting NGINX service...'
+
+    systemctl_enable_and_start nginx.service
+    #endregion }}}
+} #}}}
+
 #endregion Commands }}}
 
 assert_is_root_user
@@ -316,6 +413,8 @@ Commands:
     ${C_BOLD}pg_extension${C_RESET} ${C_UNDER}database${C_RESET} ${C_UNDER}ext_dir${C_RESET} ${C_UNDER}ext_url${C_RESET}
 
     ${C_BOLD}pg_role_and_schema${C_RESET} ${C_UNDER}role${C_RESET} [${C_UNDER}schema${C_RESET}]
+
+    ${C_BOLD}nginx${C_RESET}
 EOF
         #endregion }}}
         ;;
@@ -324,7 +423,8 @@ EOF
     postgresql| \
     pg_database| \
     pg_extension| \
-    pg_role_and_schema)
+    pg_role_and_schema| \
+    nginx)
         "cmd__$cmd" "$@"
         ;;
     '')
