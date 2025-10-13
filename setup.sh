@@ -44,6 +44,14 @@ systemctl_enable_and_start () { #{{{
     [ "$(systemctl is-active "$1")" = active ] || systemctl start "$1"
 } #}}}
 
+psql_query () { #{{{
+    su - postgres -c "psql -Aqt -v ON_ERROR_STOP=1 -c \"$1\""
+} #}}}
+
+test_pg_database_exists () { #{{{
+    test t = "$(psql_query "SELECT EXISTS(SELECT 1 FROM pg_database WHERE datname = '$1')")"
+} #}}}
+
 #endregion Helpers }}}
 
 #region Commands {{{
@@ -130,6 +138,16 @@ cmd__postgresql () { #{{{
     #endregion }}}
 } #}}}
 
+cmd__pg_database () { #{{{
+    log_h1 "Create database '$1'"
+
+    if test_pg_database_exists "$1"; then
+        log 'Database already exists.'
+    else
+        su - postgres -c "createdb '$1'"
+    fi
+} #}}}
+
 #endregion Commands }}}
 
 assert_is_root_user
@@ -151,12 +169,15 @@ Commands:
     ${C_BOLD}system_user${C_RESET} ${C_UNDER}user${C_RESET} [${C_UNDER}groups${C_RESET}]
 
     ${C_BOLD}postgresql${C_RESET}
+
+    ${C_BOLD}pg_database${C_RESET} ${C_UNDER}database${C_RESET}
 EOF
         #endregion }}}
         ;;
     base_system| \
     system_user| \
-    postgresql)
+    postgresql| \
+    pg_database)
         "cmd__$cmd" "$@"
         ;;
     '')
