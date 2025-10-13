@@ -39,6 +39,39 @@ assert_is_root_user () { #{{{
     [ "$(id -u)" -eq 0 ] || log_fatal 1 'Please run this script as root!'
 } #}}}
 
+download_file () { #{{{
+    local retval out tmp url
+
+    url=$1
+    out=$2
+
+    tmp=$(mktemp)
+
+    retval=0
+    curl --fail --connect-timeout 60 --retry 10 --retry-delay 5 -so "$tmp" "$url" || retval=$?
+
+    case $retval in
+    0)
+        install -m 644 "$tmp" "$out"
+        ;;
+    22)
+        log_error "curl: HTTP 404 $url"
+        ;;
+    28)
+        log_error "curl: Timeout $url"
+        ;;
+    *)
+        log_error "curl: Exit code $retval $url"
+        ;;
+    esac
+
+    rm "$tmp"
+} #}}}
+
+get_my_ip () { #{{{
+    ip route get 8.8.8.8 | head -1 | sed -E 's/^.*\bsrc ([^ ]+)\b.*$/\1/'
+} #}}}
+
 git_clone_or_pull () { #{{{
     local dir url
 
@@ -376,6 +409,63 @@ EOF
             sites-enabled/default.conf
 
         git_commit_on_change "$nginx_dir" "feat: configure NGINX"
+    fi
+    #endregion }}}
+
+    #region {{{
+    log_h2 'Installing NGINX Ultimate Bad Bot Blocker...'
+
+    local f ngxblocker myip
+
+    ngxblocker=https://raw.githubusercontent.com/mitchellkrogza/nginx-ultimate-bad-bot-blocker/master
+
+    if [ -e "$nginx_dir/conf.d/globalblacklist.conf" ]; then
+        log 'Already installed.'
+    else
+        echo '/www/' >> "$nginx_dir/.gitignore"
+
+        git -C "$nginx_dir" add .gitignore
+
+        install -d \
+            "$nginx_dir/bots.d" \
+            "$nginx_dir/conf.d"
+
+        for f in \
+            bots.d/blockbots.conf \
+            bots.d/ddos.conf \
+            bots.d/custom-bad-referrers.conf \
+            bots.d/bad-referrer-words.conf \
+            bots.d/blacklist-ips.conf \
+            bots.d/blacklist-user-agents.conf \
+            bots.d/whitelist-domains.conf \
+            bots.d/whitelist-ips.conf \
+            conf.d/botblocker-nginx-settings.conf \
+            conf.d/globalblacklist.conf
+        do
+            download_file \
+                "$ngxblocker/$f" \
+                "$nginx_dir/$f"
+
+            git -C "$nginx_dir" add "$f"
+        done
+
+        install -d "$nginx_dir/www"
+
+        download_file \
+            "$ngxblocker/robots.txt/robots.txt" \
+            "$nginx_dir/www/robots.txt"
+
+        git_commit_on_change "$nginx_dir" "feat: install NGINX Ultimate Bad Bot Blocker"
+
+        myip=$(get_my_ip)
+
+        if [ -z "$myip" ]; then
+            log_error 'Could not detect the server IP.'
+        else
+            printf '%-23s %s;\n' "$myip" 0 >> "$nginx_dir/bots.d/whitelist-ips.conf"
+            git -C "$nginx_dir" add bots.d/whitelist-ips.conf
+            git_commit_on_change "$nginx_dir" "feat: whitelist server IP"
+        fi
     fi
     #endregion }}}
 
