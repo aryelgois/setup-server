@@ -69,6 +69,14 @@ test_pg_database_exists () { #{{{
     test t = "$(psql_query "SELECT EXISTS(SELECT 1 FROM pg_database WHERE datname = '$1')")"
 } #}}}
 
+test_pg_role_exists () { #{{{
+    test t = "$(psql_query "SELECT EXISTS(SELECT 1 FROM pg_roles WHERE rolname = '$1')")"
+} #}}}
+
+test_pg_schema_exists () { #{{{
+    test t = "$(psql_query_db "$1" "SELECT EXISTS(SELECT 1 FROM pg_namespace WHERE nspname = '$2')")"
+} #}}}
+
 pgxs_get_source_version () { #{{{
     sed -En "s/^default_version *= *'(.+)'/\1/p"
 } #}}}
@@ -220,6 +228,67 @@ cmd__pg_extension () { #{{{
     #endregion }}}
 } #}}}
 
+cmd__pg_role_and_schema () { #{{{
+    local database pass role schema
+
+    database=$1
+    role=$2
+    schema=${3:-$2}
+
+    log_h1 'Create Role and Schema'
+
+    #region {{{
+    log_h2 "Creating role '$role'..."
+
+    if test_pg_role_exists "$role"; then
+        log 'Role already exists.'
+    else
+        su - postgres -c "createuser '$role'"
+
+        pass=$(openssl rand -base64 24)
+
+        #region {{{
+        log "
+The following password was generated to allow remote connection to the '$role' role.
+It is hidden by the display color, between the quotes.
+
+    \"$C_SPOILER$pass$C_RESET\"
+"
+        #endregion }}}
+
+        psql_query "ALTER USER \"$role\" WITH ENCRYPTED PASSWORD '$pass'"
+    fi
+    #endregion }}}
+
+    #region {{{
+    log_h2 "Creating schema '$schema'..."
+
+    if test_pg_schema_exists "$database" "$schema"; then
+        log 'Schema already exists.'
+    else
+        psql_query_db "$database" "
+            CREATE SCHEMA \"$schema\";
+
+            GRANT USAGE
+                ON SCHEMA \"$schema\"
+                TO \"$role\";
+
+            ALTER DEFAULT PRIVILEGES
+                IN SCHEMA \"$schema\"
+            GRANT SELECT, INSERT, UPDATE, DELETE
+                ON TABLES
+                TO \"$role\";
+
+            ALTER DEFAULT PRIVILEGES
+                IN SCHEMA \"$schema\"
+            GRANT USAGE
+                ON SEQUENCES
+                TO \"$role\";
+        "
+    fi
+    #endregion }}}
+} #}}}
+
 #endregion Commands }}}
 
 assert_is_root_user
@@ -245,6 +314,8 @@ Commands:
     ${C_BOLD}pg_database${C_RESET} ${C_UNDER}database${C_RESET}
 
     ${C_BOLD}pg_extension${C_RESET} ${C_UNDER}database${C_RESET} ${C_UNDER}ext_dir${C_RESET} ${C_UNDER}ext_url${C_RESET}
+
+    ${C_BOLD}pg_role_and_schema${C_RESET} ${C_UNDER}role${C_RESET} [${C_UNDER}schema${C_RESET}]
 EOF
         #endregion }}}
         ;;
@@ -252,7 +323,8 @@ EOF
     system_user| \
     postgresql| \
     pg_database| \
-    pg_extension)
+    pg_extension| \
+    pg_role_and_schema)
         "cmd__$cmd" "$@"
         ;;
     '')
