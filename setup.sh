@@ -69,6 +69,28 @@ cmd__base_system () { #{{{
     #endregion }}}
 } #}}}
 
+cmd__system_user () { #{{{
+    local groups user
+
+    user=$1
+    groups=${2:-}
+
+    log_h1 "Create system User '$user'"
+
+    if getent passwd "$user" > /dev/null; then
+        log "User '$user' already exists."
+    elif [ -n "$groups" ]; then
+        useradd --system \
+            -s /usr/bin/nologin \
+            -G "$groups" \
+            "$user"
+    else
+        useradd --system \
+            -s /usr/bin/nologin \
+            "$user"
+    fi
+} #}}}
+
 #endregion Commands }}}
 
 assert_is_root_user
@@ -86,11 +108,16 @@ Commands:
     ${C_BOLD}help${C_RESET}
 
     ${C_BOLD}base_system${C_RESET}
+
+    ${C_BOLD}system_user${C_RESET} ${C_UNDER}user${C_RESET} [${C_UNDER}groups${C_RESET}]
 EOF
         #endregion }}}
         ;;
     base_system)
         cmd__base_system
+        ;;
+    system_user)
+        cmd__system_user "$@"
         ;;
     '')
         log_fatal 1 "Missing command"
