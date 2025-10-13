@@ -43,6 +43,32 @@ assert_is_root_user () { #{{{
 
 #region Commands {{{
 
+cmd__base_system () { #{{{
+    log_h1 'Setup System'
+
+    #region {{{
+    log_h2 'Installing system Packages...'
+
+    pacman -S --noconfirm --needed \
+        base-devel git patch \
+        bash-completion entr httpie \
+        htop tmux \
+        less tree
+    #endregion }}}
+
+    #region {{{
+    log_h2 'Configuring Git for root user...'
+
+    if ! git config user.name > /dev/null; then
+        git config --global user.name root
+    fi
+
+    if ! git config user.email > /dev/null; then
+        git config --global user.email "root@$HOSTNAME"
+    fi
+    #endregion }}}
+} #}}}
+
 #endregion Commands }}}
 
 assert_is_root_user
@@ -58,8 +84,13 @@ Usage: $0 ${C_BOLD}command${C_RESET} [${C_UNDER}options${C_RESET} ...]
 
 Commands:
     ${C_BOLD}help${C_RESET}
+
+    ${C_BOLD}base_system${C_RESET}
 EOF
         #endregion }}}
+        ;;
+    base_system)
+        cmd__base_system
         ;;
     '')
         log_fatal 1 "Missing command"
