@@ -39,6 +39,11 @@ assert_is_root_user () { #{{{
     [ "$(id -u)" -eq 0 ] || log_fatal 1 'Please run this script as root!'
 } #}}}
 
+systemctl_enable_and_start () { #{{{
+    [ "$(systemctl is-enabled "$1")" = enabled ] || systemctl enable "$1"
+    [ "$(systemctl is-active "$1")" = active ] || systemctl start "$1"
+} #}}}
+
 #endregion Helpers }}}
 
 #region Commands {{{
@@ -91,6 +96,40 @@ cmd__system_user () { #{{{
     fi
 } #}}}
 
+cmd__postgresql () { #{{{
+    log_h1 'Setup PostgreSQL'
+
+    #region {{{
+    log_h2 'Installing PostgreSQL...'
+
+    pacman -S --noconfirm --needed \
+        postgresql
+    #endregion }}}
+
+    #region {{{
+    log_h2 'Initializing the database cluster...'
+
+    local cluster_dir
+
+    cluster_dir=/var/lib/postgres/data
+
+    if [ -e "$cluster_dir/postgresql.conf" ]; then
+        log 'Database cluster already exists.'
+    else
+        su - postgres -c "initdb \
+            --auth-local=peer --auth-host=scram-sha-256 \
+            --locale=C.UTF-8 --encoding=UTF8 \
+            -D '$cluster_dir'"
+    fi
+    #endregion }}}
+
+    #region {{{
+    log_h2 'Starting PostgreSQL service...'
+
+    systemctl_enable_and_start postgresql.service
+    #endregion }}}
+} #}}}
+
 #endregion Commands }}}
 
 assert_is_root_user
@@ -110,14 +149,15 @@ Commands:
     ${C_BOLD}base_system${C_RESET}
 
     ${C_BOLD}system_user${C_RESET} ${C_UNDER}user${C_RESET} [${C_UNDER}groups${C_RESET}]
+
+    ${C_BOLD}postgresql${C_RESET}
 EOF
         #endregion }}}
         ;;
-    base_system)
-        cmd__base_system
-        ;;
-    system_user)
-        cmd__system_user "$@"
+    base_system| \
+    system_user| \
+    postgresql)
+        "cmd__$cmd" "$@"
         ;;
     '')
         log_fatal 1 "Missing command"
