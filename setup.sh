@@ -491,6 +491,103 @@ EOF
     #endregion }}}
 } #}}}
 
+cmd__nginx_vhost () { #{{{
+    local conf d domains nginx_dir restore site source_dir template webmaster
+
+    nginx_dir=/etc/nginx
+    source_dir=rootfs/etc/nginx
+
+    webmaster=$1
+
+    domains=$2
+    site=${2%%,*}
+
+    template=${3:-$source_dir/sites-available/domain-here.com.conf}
+
+    log_h1 "Configure Virtual Host for '$site'"
+
+    #region {{{
+    log_h2 'Creating SSL certificate...'
+
+    conf=$nginx_dir/sites-enabled/$site.conf
+
+    if [ -e "/etc/letsencrypt/live/$site/fullchain.pem" ]; then
+        log 'Certificate already exists'
+    else
+        restore=false
+        if [ -e "$conf" ]; then
+            mv "$conf" "$conf~"
+            restore=true
+        fi
+
+        #region {{{
+        cat <<EOF > "$conf"
+server {
+    listen 80;
+    server_name .$site;
+    include nginxconfig.io/letsencrypt.conf;
+}
+EOF
+        #endregion }}}
+
+        systemctl reload nginx.service
+
+        certbot certonly --webroot \
+            -d "$domains" \
+            --email "$webmaster" \
+            -w /var/lib/letsencrypt \
+            -n --agree-tos --force-renewal
+
+        if $restore; then
+            mv "$conf~" "$conf"
+        else
+            rm "$conf"
+        fi
+    fi
+    #endregion }}}
+
+    #region {{{
+    log_h2 'Creating configuration...'
+
+    if [ -e "$nginx_dir/sites-available/$site.conf" ]; then
+        log "Configuration already exists."
+    else
+        sed -e "s/domain-here\.com/$site/g" \
+            "$template" > "$nginx_dir/sites-available/$site.conf"
+
+        for d in $(echo "$domains" | tr ',' '\n' | sed -E 's/([.-])/\\\1/g'); do
+            printf '"%-49s" %s;\n' '~*(?:\b)'"$d"'(?:\b)' 0 >> "$nginx_dir/bots.d/whitelist-domains.conf"
+        done
+
+        git -C "$nginx_dir" add \
+            "sites-available/$site.conf" \
+            bots.d/whitelist-domains.conf
+
+        git_commit_on_change "$nginx_dir" "feat: configure site $site"
+    fi
+    #endregion }}}
+
+    #region {{{
+    log_h2 'Enabling Virtual Host...'
+
+    if [ -e "$conf" ]; then
+        log 'Configuration is already enabled.'
+    else
+        ln -s \
+            "../sites-available/$site.conf" \
+            "$conf"
+    fi
+
+    systemctl reload nginx.service
+    #endregion }}}
+
+    #region {{{
+    log_h2 'Starting Certbot Renew timer...'
+
+    systemctl_enable_and_start certbot-renew.timer
+    #endregion }}}
+} #}}}
+
 #endregion Commands }}}
 
 assert_is_root_user
@@ -520,6 +617,8 @@ Commands:
     ${C_BOLD}pg_role_and_schema${C_RESET} ${C_UNDER}role${C_RESET} [${C_UNDER}schema${C_RESET}]
 
     ${C_BOLD}nginx${C_RESET}
+
+    ${C_BOLD}nginx_vhost${C_RESET} ${C_UNDER}webmaster${C_RESET} ${C_UNDER}domains${C_RESET} [${C_UNDER}template${C_RESET}]
 EOF
         #endregion }}}
         ;;
@@ -529,7 +628,8 @@ EOF
     pg_database| \
     pg_extension| \
     pg_role_and_schema| \
-    nginx)
+    nginx| \
+    nginx_vhost)
         "cmd__$cmd" "$@"
         ;;
     '')
