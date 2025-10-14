@@ -367,6 +367,7 @@ cmd__nginx () { #{{{
     else
         #region {{{
         cat <<EOF > "$nginx_dir/.gitignore"
+/dhparam.pem
 /sites-enabled/*
 !/sites-enabled/default.conf
 EOF
@@ -469,6 +470,18 @@ EOF
             git_commit_on_change "$nginx_dir" "feat: whitelist server IP"
         fi
     fi
+    #endregion }}}
+
+    #region {{{
+    log_h2 'Configuring SSL...'
+
+    f=$nginx_dir/dhparam.pem
+    [ -e "$f" ] || openssl dhparam -out "$f" 2048
+
+    install -g http -m 2775 -d /var/lib/letsencrypt/.well-known
+
+    f=/etc/letsencrypt/renewal-hooks/post/nginx-reload.sh
+    [ -e "$f" ] || install -m 775 "rootfs$f" "$f"
     #endregion }}}
 
     #region {{{
