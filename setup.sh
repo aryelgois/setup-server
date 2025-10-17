@@ -492,36 +492,36 @@ EOF
 } #}}}
 
 cmd__nginx_vhost () { #{{{
-    local conf d domains nginx_dir restore site source_dir template webmaster
+    local conf_available conf_enabled conf_file conf_source d domains nginx_dir restore site webmaster
 
     nginx_dir=/etc/nginx
-    source_dir=rootfs/etc/nginx
 
     webmaster=$1
 
     domains=$2
     site=${2%%,*}
 
-    template=${3:-$source_dir/sites-available/domain-here.com.conf}
+    conf_source=$3
+    conf_file=$(basename "$conf_source")
+    conf_available=$nginx_dir/sites-available/$conf_file
+    conf_enabled=$nginx_dir/sites-enabled/$conf_file
 
     log_h1 "Configure Virtual Host for '$site'"
 
     #region {{{
     log_h2 'Creating SSL certificate...'
 
-    conf=$nginx_dir/sites-enabled/$site.conf
-
     if [ -e "/etc/letsencrypt/live/$site/fullchain.pem" ]; then
         log 'Certificate already exists'
     else
         restore=false
-        if [ -e "$conf" ]; then
-            mv "$conf" "$conf~"
+        if [ -e "$conf_enabled" ]; then
+            mv "$conf_enabled" "$conf_enabled~"
             restore=true
         fi
 
         #region {{{
-        cat <<EOF > "$conf"
+        cat <<EOF > "$conf_enabled"
 server {
     listen 80;
     server_name .$site;
@@ -539,9 +539,9 @@ EOF
             -n --agree-tos --force-renewal
 
         if $restore; then
-            mv "$conf~" "$conf"
+            mv "$conf_enabled~" "$conf_enabled"
         else
-            rm "$conf"
+            rm "$conf_enabled"
         fi
     fi
     #endregion }}}
@@ -549,18 +549,17 @@ EOF
     #region {{{
     log_h2 'Creating configuration...'
 
-    if [ -e "$nginx_dir/sites-available/$site.conf" ]; then
+    if [ -e "$conf_available" ]; then
         log "Configuration already exists."
     else
-        sed -e "s/domain-here\.com/$site/g" \
-            "$template" > "$nginx_dir/sites-available/$site.conf"
+        install -m 644 "$conf_source" "$conf_available"
 
         for d in $(echo "$domains" | tr ',' '\n' | sed -E 's/([.-])/\\\1/g'); do
             printf '"%-49s" %s;\n' '~*(?:\b)'"$d"'(?:\b)' 0 >> "$nginx_dir/bots.d/whitelist-domains.conf"
         done
 
         git -C "$nginx_dir" add \
-            "sites-available/$site.conf" \
+            "sites-available/$conf_file" \
             bots.d/whitelist-domains.conf
 
         git_commit_on_change "$nginx_dir" "feat: configure site $site"
@@ -570,12 +569,12 @@ EOF
     #region {{{
     log_h2 'Enabling Virtual Host...'
 
-    if [ -e "$conf" ]; then
+    if [ -e "$conf_enabled" ]; then
         log 'Configuration is already enabled.'
     else
         ln -s \
-            "../sites-available/$site.conf" \
-            "$conf"
+            "../sites-available/$conf_file" \
+            "$conf_enabled"
     fi
 
     systemctl reload nginx.service
@@ -618,7 +617,7 @@ Commands:
 
     ${C_BOLD}nginx${C_RESET}
 
-    ${C_BOLD}nginx_vhost${C_RESET} ${C_UNDER}webmaster${C_RESET} ${C_UNDER}domains${C_RESET} [${C_UNDER}template${C_RESET}]
+    ${C_BOLD}nginx_vhost${C_RESET} ${C_UNDER}webmaster${C_RESET} ${C_UNDER}domains${C_RESET} ${C_UNDER}config_file${C_RESET}
 EOF
         #endregion }}}
         ;;
