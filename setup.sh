@@ -481,7 +481,7 @@ EOF
     install -g http -m 2775 -d /var/lib/letsencrypt/.well-known
 
     f=/etc/letsencrypt/renewal-hooks/post/nginx-reload.sh
-    [ -e "$f" ] || install -m 775 "rootfs$f" "$f"
+    [ -e "$f" ] || install -m 755 "rootfs$f" "$f"
     #endregion }}}
 
     #region {{{
