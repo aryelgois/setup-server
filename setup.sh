@@ -390,15 +390,9 @@ EOF
             "$nginx_dir/sites-available" \
             "$nginx_dir/sites-enabled"
 
-        #region {{{
-        cat <<EOF > "$nginx_dir/sites-enabled/default.conf"
-server {
-    listen 80 default_server;
-    listen [::]:80;
-    return 444;
-}
-EOF
-        #endregion }}}
+        install -m 644 \
+            "$source_dir/sites-enabled/default.conf" \
+            "$nginx_dir/sites-enabled/"
 
         git -C "$nginx_dir" add \
             .gitignore \
