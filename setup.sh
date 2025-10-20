@@ -594,22 +594,44 @@ Usage: $0 ${C_BOLD}command${C_RESET} [${C_UNDER}options${C_RESET} ...]
 
 Commands:
     ${C_BOLD}help${C_RESET}
+        Shows this help message.
 
     ${C_BOLD}base_system${C_RESET}
+        Installs general packages.
 
     ${C_BOLD}system_user${C_RESET} ${C_UNDER}user${C_RESET} [${C_UNDER}groups${C_RESET}]
+        Creates a new system user with no login.
+        The extra groups must be separated with comma.
 
     ${C_BOLD}postgresql${C_RESET}
+        Installs PostgreSQL and creates a new database cluster.
+        Local users can access a role with the same name without a password.
 
     ${C_BOLD}pg_database${C_RESET} ${C_UNDER}database${C_RESET}
+        Creates a new database in the PostgreSQL cluster.
 
     ${C_BOLD}pg_extension${C_RESET} ${C_UNDER}database${C_RESET} ${C_UNDER}ext_dir${C_RESET} ${C_UNDER}ext_url${C_RESET}
+        Installs a PostgreSQL extension and enables it in a database.
+        The extension is downloaded from a Git URL.
 
     ${C_BOLD}pg_role_and_schema${C_RESET} ${C_UNDER}role${C_RESET} [${C_UNDER}schema${C_RESET}]
+        Creates a new role in the PostgreSQL cluster and a new schema in a database.
+        When the role and schema names match, the connection through that role will default to that schema.
+        The role will get a random password for remote access.
+        The role has limited permissions on the schema, so migrations must be applied by administration.
 
     ${C_BOLD}nginx${C_RESET}
+        Installs NGINX and Certbot for Let's Encrypt.
+        The NGINX config directory will have a Git repository for managing changes.
+        A custom config based on <${C_UNDER}nginxconfig.io${C_RESET}> will be installed.
+        The NGINX Ultimate Bad Bot Blocker will be installed.
 
     ${C_BOLD}nginx_vhost${C_RESET} ${C_UNDER}webmaster${C_RESET} ${C_UNDER}domains${C_RESET} ${C_UNDER}config_file${C_RESET}
+        Configures a Virtual Host in NGINX.
+        A certificate will be issued with Let's Encrypt for the listed domains, which must be separated with comma.
+        The domains will be whitelisted in the bot blocker.
+        The actual config file must be provided and must use the domains listed to the command.
+        You can use the example file ${C_UNDER}rootfs/etc/nginx/sites-available/domain-here.com.conf${C_RESET}.
 EOF
         #endregion }}}
         ;;
