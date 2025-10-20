@@ -614,7 +614,7 @@ Commands:
         Installs a PostgreSQL extension and enables it in a database.
         The extension is downloaded from a Git URL.
 
-    ${C_BOLD}pg_role_and_schema${C_RESET} ${C_UNDER}role${C_RESET} [${C_UNDER}schema${C_RESET}]
+    ${C_BOLD}pg_role_and_schema${C_RESET} ${C_UNDER}database${C_RESET} ${C_UNDER}role${C_RESET} [${C_UNDER}schema${C_RESET}]
         Creates a new role in the PostgreSQL cluster and a new schema in a database.
         When the role and schema names match, the connection through that role will default to that schema.
         The role will get a random password for remote access.
