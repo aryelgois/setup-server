@@ -583,8 +583,6 @@ EOF
 
 #endregion Commands }}}
 
-assert_is_root_user
-
 cmd=${1:-}
 [ $# -eq 0 ] || shift
 
@@ -623,6 +621,7 @@ EOF
     pg_role_and_schema| \
     nginx| \
     nginx_vhost)
+        assert_is_root_user
         "cmd__$cmd" "$@"
         ;;
     '')
